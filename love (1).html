@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ARANYA RANG • Lots of Love</title>
+
+<!-- GSAP CDN -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+
+<style>
+  :root{
+    --bg1:#02030a;
+    --bg2:#090615;
+    --accent1:#ff4f81;
+    --accent2:#ff9acb;
+    --white: #fff;
+  }
+
+  html,body{height:100%; margin:0}
+  body{
+    font-family: Inter, "Segoe UI", Roboto, system-ui, -apple-system;
+    background: radial-gradient(800px 400px at 20% 20%, rgba(255,80,140,0.03), transparent 6%),
+                radial-gradient(700px 300px at 80% 80%, rgba(120,50,255,0.02), transparent 6%),
+                linear-gradient(180deg,var(--bg1),var(--bg2));
+    overflow:hidden;
+    color:var(--white);
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:20px;
+  }
+
+  /* Canvas storm sits behind everything */
+  canvas#stormCanvas{
+    position:fixed;
+    inset:0;
+    z-index:0;
+    pointer-events:none;
+  }
+
+  /* Center stage */
+  .stage {
+    position:relative;
+    z-index:5;
+    width:min(920px, 96vw);
+    max-width:920px;
+    display:grid;
+    grid-template-columns: 1fr;
+    justify-items:center;
+    gap:18px;
+    pointer-events: none; /* let the heart handle pointer */
+  }
+
+  /* Heart wrapper */
+  .heart-button {
+    pointer-events: auto;
+    border:0;
+    background:transparent;
+    padding:0;
+    display:inline-grid;
+    place-items:center;
+    cursor:pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    user-select:none;
+    width: clamp(180px, 28vw, 360px);
+    height: clamp(160px, 24vw, 320px);
+  }
+
+  /* Center text over heart */
+  .heart-label {
+    position:absolute;
+    z-index:6;
+    font-weight:700;
+    font-size: clamp(14px, 2.6vw, 30px);
+    letter-spacing: 1px;
+    text-align:center;
+    color: var(--white);
+    text-shadow:
+      0 6px 24px rgba(255,90,140,0.18),
+      0 2px 8px rgba(0,0,0,0.6);
+    pointer-events:none;
+  }
+
+  /* Message panel */
+  .message {
+    pointer-events: none;
+    text-align:center;
+    transform-origin:center;
+    width: min(780px,92%);
+  }
+  .message h1{
+    margin:0;
+    font-size: clamp(20px, 4.5vw, 44px);
+    line-height:1.02;
+    color: var(--accent1);
+    text-shadow: 0 0 30px rgba(255,120,170,0.25), 0 0 80px rgba(255,120,170,0.06);
+    font-weight:800;
+    opacity:0;
+  }
+  .message p {
+    margin:14px 0 0 0;
+    font-size: clamp(12px, 2.6vw, 18px);
+    color: rgba(255,255,255,0.88);
+    opacity:0;
+  }
+  .message .credits {
+    margin-top:8px;
+    font-size:12px;
+    color: rgba(255,255,255,0.5);
+    opacity:0;
+  }
+
+  /* subtle center glow behind heart */
+  .glow {
+    position:absolute;
+    z-index: 4;
+    width: clamp(260px, 40vw, 560px);
+    height: clamp(260px, 40vw, 560px);
+    border-radius:50%;
+    filter: blur(30px);
+    pointer-events:none;
+    background: radial-gradient(circle at 40% 35%, rgba(255,80,140,0.18), transparent 20%),
+                radial-gradient(circle at 70% 70%, rgba(120,50,255,0.06), transparent 30%);
+    opacity:0.95;
+  }
+
+  /* ensure message text becomes selectable after opening */
+  .revealed .message h1,
+  .revealed .message p,
+  .revealed .message .credits {
+    pointer-events:auto;
+  }
+
+  /* small mobile tweak */
+  @media (max-width:480px){
+    .glow{ filter: blur(24px) }
+  }
+
+  /* particle container overlay (for sparks) */
+  #particles {
+    position: absolute;
+    inset:0;
+    z-index:6;
+    pointer-events:none;
+  }
+</style>
+</head>
+<body>
+  <!-- Storm canvas (background) -->
+  <canvas id="stormCanvas"></canvas>
+
+  <div class="stage" id="stage">
+    <div class="glow" aria-hidden="true"></div>
+
+    <!-- Heart button (SVG split into left/right halves so we can animate them apart) -->
+    <button class="heart-button" id="heartBtn" aria-label="Open love from Aranya Rang" title="Tap to open">
+      <!-- SVG heart: two groups (left & right) -->
+      <svg id="heartSVG" viewBox="0 0 512 512" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-hidden="true">
+        <defs>
+          <linearGradient id="gA" x1="0" x2="1">
+            <stop offset="0" stop-color="#ff4f81"/>
+            <stop offset="1" stop-color="#ff9acb"/>
+          </linearGradient>
+          <filter id="softGlow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="8" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+
+        <!-- Left half -->
+        <g id="leftHalf" transform="">
+          <path d="M256 464s-184-127.5-184-232c0-54.07 43.93-98 98-98 36.44 0 64 24 86 48 0 0 0-0 0-0z"
+            fill="url(#gA)" filter="url(#softGlow)"/>
+        </g>
+
+        <!-- Right half -->
+        <g id="rightHalf" transform="">
+          <path d="M256 464s184-127.5 184-232c0-54.07-43.93-98-98-98-36.44 0-64 24-86 48 0 0 0 0 0 0z"
+            fill="url(#gA)" filter="url(#softGlow)"/>
+        </g>
+
+        <!-- top accents -->
+        <g id="topAccent" opacity="0.9">
+          <path d="M176 82c-48.67 0-88 39.53-88 88 0 90.95 164 204 164 204s164-113.05 164-204c0-48.47-39.33-88-88-88-32.68 0-57.4 21.64-77.9 42.92C233.4 103.64 208.68 82 176 82z"
+            fill="rgba(255,255,255,0.03)"/>
+        </g>
+      </svg>
+
+      <!-- the name straight & clear on top of the heart -->
+      <div class="heart-label" id="heartLabel">ARANYA RANG</div>
+    </button>
+
+    <!-- Particle overlay -->
+    <canvas id="particles" aria-hidden="true"></canvas>
+
+    <!-- Message content -->
+    <div class="message" id="msgPanel" role="status" aria-live="polite">
+      <h1 id="mainMsg">LOTS OF LOVE<br>FROM ARANYA RANG</h1>
+      <p id="subMsg">Thanks for opening ❤️</p>
+      <div class="credits" id="credits">— With love and light —</div>
+    </div>
+
+  </div>
+
+  <!-- Audio: ambient loop + thunder + pop -->
+  <!-- NOTE: these are hosted on soundjay (public example); you can replace with your own files -->
+  <audio id="ambient" loop preload="auto" src="https://www.soundjay.com/nature/storm-01.mp3"></audio>
+  <audio id="thunder" preload="auto" src="https://www.soundjay.com/nature/thunder-1.mp3"></audio>
+  <audio id="pop" preload="auto" src="https://www.soundjay.com/button/sounds/button-16.mp3"></audio>
+
+<script>
+/* =========  Initialization & helpers  ========== */
+const heartBtn = document.getElementById('heartBtn');
+const leftHalf = document.getElementById('leftHalf');
+const rightHalf = document.getElementById('rightHalf');
+const stage = document.getElementById('stage');
+const msgPanel = document.getElementById('msgPanel');
+const mainMsg = document.getElementById('mainMsg');
+const subMsg = document.getElementById('subMsg');
+const credits = document.getElementById('credits');
+const heartLabel = document.getElementById('heartLabel');
+
+const ambient = document.getElementById('ambient');
+const thunder = document.getElementById('thunder');
+const pop = document.getElementById('pop');
+
+const particlesCanvas = document.getElementById('particles');
+const pctx = particlesCanvas.getContext('2d');
+const stormCanvas = document.getElementById('stormCanvas');
+const sctx = stormCanvas.getContext('2d');
+
+let opened = false;
+
+/* Resize canvases */
+function resizeAll(){
+  const w = innerWidth, h = innerHeight;
+  stormCanvas.width = w; stormCanvas.height = h;
+  particlesCanvas.width = w; particlesCanvas.height = h;
+}
+window.addEventListener('resize', resizeAll);
+resizeAll();
+
+/* ====== Particles (sparks) system ====== */
+const sparks = [];
+function emitSparks(cx, cy, count=60){
+  for(let i=0;i<count;i++){
+    sparks.push({
+      x: cx + (Math.random()-0.5)*40,
+      y: cy + (Math.random()-0.5)*40,
+      vx: (Math.random()-0.5)*6,
+      vy: (Math.random()-1.5)*6 - 2,
+      life: Math.random()*60+40,
+      size: Math.random()*3+1,
+      hue: Math.random()*40 + 320
+    });
+  }
+}
+
+function updateSparks(){
+  pctx.clearRect(0,0,particlesCanvas.width, particlesCanvas.height);
+  for(let i=sparks.length-1;i>=0;i--){
+    const sp = sparks[i];
+    sp.x += sp.vx;
+    sp.y += sp.vy;
+    sp.vy += 0.12; // gravity
+    sp.life--;
+    if(sp.life<=0 || sp.y > particlesCanvas.height + 50) sparks.splice(i,1);
+    else {
+      pctx.beginPath();
+      pctx.fillStyle = `hsla(${sp.hue},90%,60%,${Math.max(sp.life/100,0)})`;
+      pctx.arc(sp.x, sp.y, sp.size, 0, Math.PI*2);
+      pctx.fill();
+    }
+  }
+}
+
+/* ====== Storm / lightning background ====== */
+let lastLightning = 0;
+function drawStormBackground(ts){
+  // soft moving gradient 'clouds'
+  const w = stormCanvas.width, h = stormCanvas.height;
+  sctx.clearRect(0,0,w,h);
+
+  // slow noise-ish bands
+  const t = ts/4000;
+  const g = sctx.createLinearGradient(0,0,0,h);
+  g.addColorStop(0, 'rgba(4,6,12,0.6)');
+  g.addColorStop(0.35, 'rgba(10,8,18,0.6)');
+  g.addColorStop(1, 'rgba(2,2,8,0.9)');
+  sctx.fillStyle = g;
+  sctx.fillRect(0,0,w,h);
+
+  // lightly moving cloud shapes using sine band
+  for(let i=0;i<5;i++){
+    sctx.globalAlpha = 0.06;
+    sctx.fillStyle = `rgba(40,30,60,0.18)`;
+    sctx.beginPath();
+    const amplitude = 80 + i*30;
+    const freq = 0.001*(1+i*0.4);
+    sctx.moveTo(0,h);
+    for(let x=0;x<w;x+=6){
+      const y = Math.sin((x*freq)+t*(0.7+i*0.3))*amplitude + (h*0.25 + i*40);
+      sctx.lineTo(x, y);
+    }
+    sctx.lineTo(w,h);
+    sctx.closePath();
+    sctx.fill();
+  }
+  sctx.globalAlpha = 1;
+
+  // occasional lightning
+  if(ts - lastLightning > 2000 && Math.random() > 0.965){
+    lastLightning = ts;
+    flashLightning();
+  }
+}
+
+/* lightning visual */
+function flashLightning(){
+  // bright white flash full-screen w/ decay
+  let intensity = 1.0;
+  const flash = setInterval(()=>{
+    sctx.fillStyle = `rgba(255,255,255,${0.35*intensity})`;
+    sctx.fillRect(0,0,stormCanvas.width, stormCanvas.height);
+    intensity -= 0.18;
+    if(intensity <= 0){
+      clearInterval(flash);
+    }
+  }, 60);
+  // play thunder shortly after (distance feel)
+  setTimeout(()=> {
+    if(thunder) { thunder.currentTime = 0; thunder.volume = 0.9; thunder.play().catch(()=>{}); }
+  }, 200 + Math.random()*700);
+}
+
+/* animation loop for canvases */
+function loop(ts){
+  drawStormBackground(ts);
+  updateSparks();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ====== Cinematic open animation (GSAP timeline) ====== */
+const tl = gsap.timeline({ paused:true });
+
+/* Pre-setup transforms for 3D feel */
+gsap.set([leftHalf, rightHalf], { transformOrigin: "50% 50%", transformBox: "fill-box" });
+gsap.set(msgPanel, { scale:0.95, y:30, opacity:0 });
+
+/* timeline: small pop -> split -> sparks -> reveal text -> subtle camera shake & glow */
+tl.to(heartBtn, { scale: 1.06, duration: 0.12, ease: "power1.out" }, 0);
+tl.to(heartBtn, { scale: 1, duration: 0.18, ease: "power3.out" }, 0.12);
+
+/* split halves: rotate & move apart in 3D-ish */
+tl.to(leftHalf, { x: -120, y: -40, rotation: -12, duration: 0.9, ease: "power3.inOut" }, 0.22);
+tl.to(rightHalf,{ x: 120, y: -40, rotation: 12, duration: 0.9, ease: "power3.inOut" }, 0.22);
+/* make label fade/grow slightly while halves move */
+tl.to(heartLabel, { scale: 0.95, opacity: 0.0, duration: 0.6, ease:"power2.inOut" }, 0.3);
+
+/* small cameraish pop and glow increase */
+tl.to('.glow', { scale: 1.06, filter: "blur(36px)", duration: 0.9, ease:"power2.out" }, 0.35);
+
+/* sparks & particle burst at apex of split */
+tl.call(()=> {
+  const rect = heartBtn.getBoundingClientRect();
+  const cx = rect.left + rect.width/2 + window.scrollX;
+  const cy = rect.top + rect.height/2 + window.scrollY;
+  emitSparks(cx, cy, 140);
+  try{ pop.currentTime=0; pop.volume=0.85; pop.play().catch(()=>{});}catch(e){}
+}, null, 0.7);
+
+/* tiny heart-shadow detach: fade-out after */
+tl.to('#heartSVG', { opacity: 0, duration: 0.6, delay: 0.85, ease: "power2.out" }, 0.9);
+
+/* reveal message with elastic + typing feel */
+tl.to(msgPanel, { opacity: 1, scale: 1, y: 0, duration: 1.1, ease: "elastic.out(1,0.6)" }, 1.05);
+tl.to(mainMsg, { opacity: 1, y: 0, duration: 0.9, ease: "power4.out" }, 1.08);
+tl.to(subMsg, { opacity: 1, y: 0, duration: 0.7, ease: "power2.out" }, 1.35);
+tl.to(credits, { opacity: 1, y: 0, duration: 0.7, ease: "power2.out" }, 1.6);
+
+/* final flourish: ambient swell & subtle shake */
+tl.to(stage, { y: -6, duration: 0.12, yoyo:true, repeat:1, ease: "sine.inOut" }, 1.9);
+tl.to('.glow', { scale: 1.12, duration: 0.7, ease:"power1.out" }, 1.9);
+
+/* When timeline completes, add 'revealed' class so message can be selectable */
+tl.call(()=> {
+  stage.classList.add('revealed');
+  opened = true;
+}, null, 2.6);
+
+/* ====== Interaction handler (handles click & touch) ====== */
+function startShow(){
+  if(opened) return; // one-time open
+  // start ambient if available (plays after user gesture)
+  try{ ambient.currentTime = 0; ambient.volume = 0.45; ambient.play().catch(()=>{});}catch(e){}
+  // slight delay to timeline so audio aligns
+  tl.play();
+
+  // occasional extra lightning after open
+  setTimeout(()=> flashLightning(), 400);
+}
+
+/* support both click and touch */
+heartBtn.addEventListener('click', startShow, { once:true });
+heartBtn.addEventListener('touchstart', (e)=> { startShow(); e.preventDefault(); }, { once:true });
+
+/* accessibility: allow keyboard open via Enter/Space */
+heartBtn.addEventListener('keydown', (ev)=>{
+  if(ev.key === 'Enter' || ev.key === ' '){
+    ev.preventDefault();
+    startShow();
+  }
+});
+
+/* small accessibility: announce when opened */
+const live = document.createElement('div');
+live.setAttribute('aria-live', 'polite');
+live.style.position='absolute'; live.style.left='-9999px';
+document.body.appendChild(live);
+tl.call(()=> { live.textContent = "Opened: Lots of love from Aranya Rang"; }, null, 2.4);
+
+/* Prevent accidental double-tap zoom on iOS */
+document.addEventListener('touchend', (e)=>{ /* noop */ }, { passive:true });
+
+</script>
+</body>
+</html>
